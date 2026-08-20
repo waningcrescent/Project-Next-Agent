@@ -1092,143 +1092,172 @@ export function generateRawMarkdownReport(
 ): string {
   const parts: string[] = [];
 
-  parts.push(`# PROJECT NEXT — SIGNAL-TO-SHELF EVALUATION REPORT`);
-  parts.push(`**Signal:** ${input.trendTitle}`);
-  parts.push(`**Description:** ${input.trendDescription}\n`);
+  parts.push(`# 📋 PROJECT NEXT — SIGNAL-TO-SHELF EVALUATION REPORT`);
+  parts.push(`> **Executive Summary:** Official 7-stage evaluative assessment for real-time cultural signal routing, creative packaging, localized market briefs, and human governance across Unilever brands.\n`);
+  parts.push(`---`);
+  parts.push(`### 🔍 Signal Overview`);
+  parts.push(`- **Signal Name:** **${input.trendTitle}**`);
+  parts.push(`- **Trend Description:** *${input.trendDescription || 'Emerging consumer trend'}*`);
+  if (input.spreadNotes) {
+    parts.push(`- **Audience & Spread Notes:** *${input.spreadNotes}*`);
+  }
+  parts.push(`- **Time Cadence:** *${input.timeUnit || 'Daily mentions'}*`);
+  parts.push(`- **Generated At:** *${new Date().toUTCString()}*\n`);
 
   // STAGE 1
-  parts.push(`## STAGE 1 — MOMENTUM SCORING`);
-  parts.push(`- **Time Series Mentions:** [${stage1.timeSeries.join(', ')}]`);
-  parts.push(`- **Velocity:** ${stage1.velocity >= 0 ? '+' : ''}${stage1.velocity.toLocaleString()} (Latest: ${stage1.latestValue.toLocaleString()} vs Previous: ${stage1.previousValue.toLocaleString()})`);
-  parts.push(`- **Acceleration:** ${stage1.acceleration >= 0 ? '+' : ''}${stage1.acceleration.toLocaleString()}`);
-  parts.push(`- **Momentum Judgement:** **${stage1.momentumLevel}**`);
-  parts.push(`- **Spread Diversity:** ${stage1.spreadDiversity}`);
+  parts.push(`---`);
+  parts.push(`## 📊 STAGE 1 — MOMENTUM SCORING & TREND VELOCITY`);
+  parts.push(`- **Time Series Mentions (Daily):** \`[${stage1.timeSeries.map(n => n.toLocaleString()).join(', ')}]\``);
+  parts.push(`- **Velocity (Δ Mentions):** **${stage1.velocity >= 0 ? '+' : ''}${stage1.velocity.toLocaleString()}** *(Latest: **${stage1.latestValue.toLocaleString()}** vs Previous: **${stage1.previousValue.toLocaleString()}**)*`);
+  parts.push(`- **Acceleration Rate:** **${stage1.acceleration >= 0 ? '+' : ''}${stage1.acceleration.toLocaleString()}**`);
+  parts.push(`- **Momentum Level:** **${stage1.momentumLevel}**`);
+  parts.push(`- **Geographic Spread Diversity:** *${stage1.spreadDiversity}*`);
   if (stage1.missingGeoFlag) {
-    parts.push(`- **Data Gap Flag:** ${stage1.missingGeoFlag}`);
+    parts.push(`- ⚠️ **Data Gap Notice:** *${stage1.missingGeoFlag}*`);
   }
-  parts.push(`- **Reasoning:** ${stage1.reasoning}`);
+  parts.push(`- **Analytical Reasoning:** *${stage1.reasoning}*`);
+  parts.push(`- **Gate Status:** **${stage1.proceedsToStage2 ? '🟢 PROCEEDS TO STAGE 2' : '🔴 HALTED AT STAGE 1 (Below Velocity Threshold)'}**\n`);
+
   if (!stage1.proceedsToStage2) {
-    parts.push(`\n**STATUS: Below momentum threshold — does not proceed**`);
+    parts.push(`\n> **DECISION:** Trend momentum is below activation threshold. Evaluation halted at Stage 1.`);
     return parts.join('\n');
   }
 
   // STAGE 2
   if (stage2) {
-    parts.push(`\n## STAGE 2 — BRAND FIT, SENTIMENT & GEO-WEIGHTED ROUTING`);
-    parts.push(`### PASS 1 — CATEGORY FILTERING (Mandatory Filter)`);
-    parts.push(`**Selected Categories:**`);
+    parts.push(`---`);
+    parts.push(`## 🎯 STAGE 2 — BRAND FIT, SENTIMENT & GEO-WEIGHTED ROUTING`);
+    parts.push(`### Pass 1 — Category Filtering *(Mandatory Filter)*`);
+    parts.push(`**Selected Relevant Categories:**`);
     stage2.pass1.selectedCategories.forEach(c => {
-      parts.push(`- **${c.category}:** ${c.reason}`);
+      parts.push(`- ✅ **${c.category}:** *${c.reason}*`);
     });
     parts.push(`\n**Deliberately Excluded Categories:**`);
     stage2.pass1.excludedCategories.forEach(c => {
-      parts.push(`- **${c.category}:** ${c.reason}`);
+      parts.push(`- ⛔ **${c.category}:** *${c.reason}*`);
     });
 
-    parts.push(`\n### PASS 2 — BRAND EVALUATION (Within Filtered Categories)`);
+    parts.push(`\n### Pass 2 — Brand Evaluation *(Within Filtered Categories)*`);
     stage2.pass2.evaluatedBrands.forEach((b, idx) => {
-      parts.push(`**${idx + 1}. ${b.brandName} (${b.category})**`);
-      parts.push(`  - Layer A (Tonal Fit): ${b.tonalFit.toFixed(1)}/10 — ${b.tonalRationale}`);
-      parts.push(`  - Layer B (Geo Fit): ${b.geoFit.toFixed(1)}/10 — ${b.geoRationale}`);
+      parts.push(`#### ${idx + 1}. **${b.brandName}** (*${b.category}*)`);
+      parts.push(`- **Layer A (Tonal & Purpose Fit):** **${b.tonalFit.toFixed(1)}/10** — *${b.tonalRationale}*`);
+      parts.push(`- **Layer B (Geographic Affinity):** **${b.geoFit.toFixed(1)}/10** — *${b.geoRationale}*`);
       if (b.flagGeoMismatch) {
-        parts.push(`  - *Geo Mismatch Flag:* ${b.geoMismatchNote}`);
+        parts.push(`- ⚠️ **Geographic Mismatch Flag:** *${b.geoMismatchNote}*`);
       }
-      parts.push(`  - **Combined Geo-Weighted Score:** **${b.combinedScore.toFixed(2)}/10** (Score = 0.5 × ${b.tonalFit.toFixed(1)} + 0.5 × ${b.geoFit.toFixed(1)})`);
+      parts.push(`- **Combined Geo-Weighted Score:** **${b.combinedScore.toFixed(2)}/10** *(Formula: 0.5 × ${b.tonalFit.toFixed(1)} + 0.5 × ${b.geoFit.toFixed(1)})*`);
     });
 
     if (stage2.pass2.routingConflict) {
-      parts.push(`\n**⚠️ ${stage2.pass2.routingConflictNote}**`);
+      parts.push(`\n> ⚠️ **Routing Conflict Notice:** *${stage2.pass2.routingConflictNote}*`);
     }
-    parts.push(`\n**Top Ranked Brand Recommendation:** **${stage2.pass2.winnerBrand.name}** (${stage2.pass2.winnerBrand.category})`);
+    parts.push(`\n🏆 **Primary Recommended Brand:** **${stage2.pass2.winnerBrand.name}** (*${stage2.pass2.winnerBrand.category}*)\n`);
   }
 
   // STAGE 3
   if (stage3) {
-    parts.push(`\n## STAGE 3 — EVENTS CALENDAR CHECK`);
-    parts.push(`- **Mode:** ${stage3.isReactiveOnly ? 'Reactive-Only Deployment' : 'Synergistic Calendar Standby'}`);
-    parts.push(`- **Geographic Cross-Check:** [${stage3.checkedGeography.join(', ') || 'Global'}]`);
+    parts.push(`---`);
+    parts.push(`## 📅 STAGE 3 — EVENTS CALENDAR CHECK`);
+    parts.push(`- **Deployment Mode:** **${stage3.isReactiveOnly ? '⚡ Reactive-Only Deployment' : '🤝 Synergistic Calendar Standby'}**`);
+    parts.push(`- **Geographic Cross-Check:** *[${stage3.checkedGeography.join(', ') || 'Global'}]*`);
     if (stage3.matchedEvents.length > 0) {
-      parts.push(`- **Matched Events:**`);
+      parts.push(`\n**Matched Cultural & Retail Calendar Events:**`);
       stage3.matchedEvents.forEach(m => {
-        parts.push(`  - **${m.event.title} (${m.event.country}, ${m.event.date}):** ${m.brandFitRationale} → *${m.recommendedAction}*`);
+        parts.push(`- 🗓️ **${m.event.title}** (*${m.event.country}* | *${m.event.date}*):`);
+        parts.push(`  - **Strategic Synergy:** *${m.brandFitRationale}*`);
+        parts.push(`  - **Recommended Action:** **${m.recommendedAction}**`);
       });
     } else {
-      parts.push(`- **Calendar Finding:** ${stage3.reasoning}`);
+      parts.push(`- **Calendar Finding:** *${stage3.reasoning}*`);
     }
-    parts.push(`- **Recommendation:** ${stage3.standbyRecommendation}`);
+    parts.push(`- **Standby Recommendation:** *${stage3.standbyRecommendation}*\n`);
   }
 
   // STAGE 4
   if (stage4) {
-    parts.push(`\n## STAGE 4 — CREATIVE GENERATION`);
-    parts.push(`**Brand:** ${stage4.brandName} | **Tagline:** "${stage4.tagline}"\n`);
+    parts.push(`---`);
+    parts.push(`## 💡 STAGE 4 — CREATIVE GENERATION (3 DISTINCT COPY CONCEPTS)`);
+    parts.push(`- **Assigned Brand:** **${stage4.brandName}**`);
+    parts.push(`- **Master Brand Tagline:** *"${stage4.tagline}"*\n`);
     stage4.concepts.forEach(c => {
-      parts.push(`### ${c.label}`);
-      parts.push(`**Copy (${c.wordCount} words / max 50):** "${c.copy}"`);
+      const isWinner = c.id === stage4.strongestRecommendationId;
+      parts.push(`### Concept ${c.id}: **${c.label}** ${isWinner ? '*(Recommended Champion)*' : ''}`);
+      parts.push(`> ❝ *${c.copy}* ❞\n`);
+      parts.push(`- **Length:** **${c.wordCount} words** *(Policy constraint: ≤50 words)*`);
       if (c.visualDescription) {
-        parts.push(`*Visual Concept:* ${c.visualDescription}`);
+        parts.push(`- **Visual Direction:** *${c.visualDescription}*`);
       }
       if (c.taglineUsed) {
-        parts.push(`*Tagline Integration:* "${c.taglineUsed}"`);
+        parts.push(`- **Tagline Integration:** *"${c.taglineUsed}"*`);
       }
       parts.push('');
     });
-    parts.push(`**Single Strongest Recommendation:** Concept ${stage4.strongestRecommendationId}`);
-    parts.push(`**Rationale:** ${stage4.strongestReasoning}`);
+    parts.push(`🌟 **Single Strongest Recommendation:** **Concept ${stage4.strongestRecommendationId}**`);
+    parts.push(`- **Strategic Rationale:** *${stage4.strongestReasoning}*\n`);
   }
 
   // STAGE 5
   if (stage5) {
-    parts.push(`\n## STAGE 5 — LOCALIZATION (HUMAN-IN-THE-LOOP CHECKPOINT)`);
-    parts.push(`### Candidate Markets & Localization Briefs`);
+    parts.push(`---`);
+    parts.push(`## 🌐 STAGE 5 — LOCALIZATION (HUMAN-IN-THE-LOOP CHECKPOINT)`);
+    parts.push(`### Priority Candidate Markets & Localization Briefs`);
     stage5.candidateMarkets.forEach(m => {
-      parts.push(`**${m.rank}. Market: ${m.market}**`);
-      parts.push(`- **Rationale:** ${m.rationale}`);
-      parts.push(`- **Cultural Context:** ${m.culturalContext}`);
-      parts.push(`- **Language / Dialect Notes:** ${m.languageDialectNotes}`);
-      parts.push(`- **Known Sensitivities:** ${m.knownSensitivities}`);
+      parts.push(`#### ${m.rank}. Market: **${m.market}**`);
+      parts.push(`- **Market Rationale:** *${m.rationale}*`);
+      parts.push(`- **Cultural Context:** *${m.culturalContext}*`);
+      parts.push(`- **Language & Dialect Notes:** *${m.languageDialectNotes}*`);
+      parts.push(`- **Known Sensitivities:** *${m.knownSensitivities}*`);
       parts.push(`- **Open Questions for Local Brand Manager:**`);
       m.openQuestions.forEach((q, qIdx) => {
-        parts.push(`  ${qIdx + 1}. ${q}`);
+        parts.push(`  ${qIdx + 1}. *${q}*`);
       });
       parts.push('');
     });
 
     if (stage5.humanCheckpointStatus === 'AWAITING_HUMAN_INPUT') {
-      parts.push(`**Human-in-the-Loop Checkpoint Prompt:**`);
-      parts.push(`> "${stage5.humanInputPrompt}"`);
+      parts.push(`> 💬 **Brand Manager Directive Checkpoint:**`);
+      parts.push(`> *"${stage5.humanInputPrompt}"*\n`);
     } else if (stage5.finalizedLocalizedCopies && stage5.finalizedLocalizedCopies.length > 0) {
-      parts.push(`### Finalized Localized Copy (Incorporating Human Brand Manager Input)`);
+      parts.push(`### ✅ Finalized Localized Copy *(Incorporating Brand Manager Directives)*`);
       stage5.finalizedLocalizedCopies.forEach(f => {
-        parts.push(`**Market: ${f.market}**`);
-        parts.push(`- **Localized Copy:** "${f.localizedCopy}"`);
-        parts.push(`- **Human Input Attribution:** ${f.humanInputAttribution}`);
-        parts.push(`- **Cultural Adaptation Rationale:** ${f.culturalRationale}\n`);
+        parts.push(`#### 📍 Market: **${f.market}**`);
+        parts.push(`> ❝ *${f.localizedCopy}* ❞\n`);
+        parts.push(`- **Human Directive Attribution:** *${f.humanInputAttribution}*`);
+        parts.push(`- **Cultural Adaptation Rationale:** *${f.culturalRationale}*\n`);
       });
     }
   }
 
   // STAGE 6
   if (stage6) {
-    parts.push(`\n## STAGE 6 — COMPLIANCE & BRAND SAFETY (MULTI-LAYERED)`);
-    parts.push(`- **${stage6.layer1LegalIP.layerName}:** [${stage6.layer1LegalIP.status}] — ${stage6.layer1LegalIP.reasoning}`);
-    parts.push(`- **${stage6.layer2BrandToneSafety.layerName}:** [${stage6.layer2BrandToneSafety.status}] — ${stage6.layer2BrandToneSafety.reasoning}`);
-    parts.push(`- **${stage6.layer3CulturalRegional.layerName}:** [${stage6.layer3CulturalRegional.status}] — ${stage6.layer3CulturalRegional.reasoning}`);
-    parts.push(`- **${stage6.layer4RegulatoryClaims.layerName}:** [${stage6.layer4RegulatoryClaims.status}] — ${stage6.layer4RegulatoryClaims.reasoning}`);
-    parts.push(`\n**Overall Compliance Status:** ${stage6.summaryStatus} — ${stage6.overallReasoning}`);
+    parts.push(`---`);
+    parts.push(`## 🛡️ STAGE 6 — COMPLIANCE & BRAND SAFETY AUDIT (4 INDEPENDENT LAYERS)`);
+    const formatStatus = (st: string) => {
+      if (st === 'PASS') return '🟢 **[PASS]**';
+      if (st === 'FLAGGED') return '🔴 **[FLAGGED]**';
+      return '🟡 **[NEEDS HUMAN REVIEW]**';
+    };
+
+    parts.push(`- **1. Legal & Intellectual Property:** ${formatStatus(stage6.layer1LegalIP.status)} — *${stage6.layer1LegalIP.reasoning}*`);
+    parts.push(`- **2. Brand & Tone Safety:** ${formatStatus(stage6.layer2BrandToneSafety.status)} — *${stage6.layer2BrandToneSafety.reasoning}*`);
+    parts.push(`- **3. Cultural & Regional Sensitivity:** ${formatStatus(stage6.layer3CulturalRegional.status)} — *${stage6.layer3CulturalRegional.reasoning}*`);
+    parts.push(`- **4. Regulatory & Claims Substantiation:** ${formatStatus(stage6.layer4RegulatoryClaims.status)} — *${stage6.layer4RegulatoryClaims.reasoning}*`);
+    parts.push(`\n- **Overall Compliance Summary:** **${stage6.summaryStatus === 'PASS' ? '🟢 CLEARED' : '🟡 ACTION REQUIRED'}** — *${stage6.overallReasoning}*\n`);
   }
 
   // STAGE 7
   if (stage7) {
-    parts.push(`\n## STAGE 7 — HUMAN APPROVAL GATE`);
-    parts.push(`**Status:** ${stage7.isApproved ? 'APPROVED & SIGNED OFF' : 'AWAITING HUMAN SIGN-OFF'}`);
+    parts.push(`---`);
+    parts.push(`## ✍️ STAGE 7 — HUMAN APPROVAL & GOVERNANCE GATE`);
+    parts.push(`- **Governance Status:** **${stage7.isApproved ? '✅ APPROVED & OFFICIALLY SIGNED OFF' : '⏳ AWAITING HUMAN SIGN-OFF'}**`);
     if (stage7.approvalRecord) {
-      parts.push(`- **Signer:** ${stage7.approvalRecord.signerName} (${stage7.approvalRecord.signerRole})`);
-      parts.push(`- **Timestamp:** ${stage7.approvalRecord.timestamp}`);
-      parts.push(`- **Approved Markets:** ${stage7.approvalRecord.approvedMarkets.join(', ')}`);
-      parts.push(`- **Executive Notes:** ${stage7.approvalRecord.notes}`);
+      parts.push(`- **Authorized Signer:** **${stage7.approvalRecord.signerName}** (*${stage7.approvalRecord.signerRole}*)`);
+      parts.push(`- **Signed Timestamp:** *${new Date(stage7.approvalRecord.timestamp).toUTCString()}*`);
+      parts.push(`- **Approved Target Markets:** **${stage7.approvalRecord.approvedMarkets.join(', ')}**`);
+      parts.push(`- **Executive Deployment Notes:** *"${stage7.approvalRecord.notes}"*`);
     }
-    parts.push(`\n**${stage7.closingDeclaration}**`);
+    parts.push(`\n> 🔒 **Mandatory Project NEXT Concluding Declaration:**`);
+    parts.push(`> *"${stage7.closingDeclaration}"*\n`);
   }
 
   return parts.join('\n');

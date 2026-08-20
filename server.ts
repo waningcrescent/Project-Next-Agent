@@ -34,6 +34,55 @@ function getAIClient(): GoogleGenAI | null {
   return aiClient;
 }
 
+/**
+ * Robust Gemini content generator with automatic fallback models and transient error retries (503 / 429).
+ */
+async function generateCreativeEnhancement(prompt: string): Promise<string | null> {
+  const ai = getAIClient();
+  if (!ai) return null;
+
+  // Ordered list of supported models for failover
+  const candidateModels = ["gemini-3.7-flash", "gemini-3.1-flash-lite"];
+
+  for (const model of candidateModels) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const timeoutPromise = new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error("Gemini request timeout")), 5000)
+        );
+
+        const apiPromise = ai.models.generateContent({
+          model,
+          contents: prompt,
+        });
+
+        const aiResp = await Promise.race([apiPromise, timeoutPromise]);
+        if (aiResp && aiResp.text) {
+          return aiResp.text.trim();
+        }
+      } catch (err: any) {
+        const isTransient = 
+          err?.status === "UNAVAILABLE" || 
+          err?.error?.code === 503 || 
+          err?.error?.code === 429 || 
+          err?.message?.includes("503") ||
+          err?.message?.includes("high demand") ||
+          err?.message?.includes("timeout");
+
+        if (isTransient && attempt < 2) {
+          // Short delay before retry
+          await new Promise(r => setTimeout(r, 400 * attempt));
+          continue;
+        }
+        // If transient or failed on this model, proceed to fallback model
+        break;
+      }
+    }
+  }
+
+  return null;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json());
@@ -73,25 +122,20 @@ async function startServer() {
       const report = runSignalEvaluation(input);
 
       // Optional AI Enhancement if Gemini Key is active & signal proceeds to stage 4
-      const ai = getAIClient();
-      if (ai && report.stage4 && report.stage2) {
+      if (report.stage4 && report.stage2) {
         try {
           const prompt = `You are Unilever's Project NEXT creative brand director. 
-Trend: "${input.trendTitle}" (${input.trendDescription})
+Trend: "${input.trendTitle}" (${input.trendDescription || 'Emerging social consumer trend'})
 Brand: ${report.stage4.brandName} (${report.stage2.pass2.winnerBrand.category}).
 Tagline: "${report.stage4.tagline}".
 Review this trend and provide 1 expert strategic advice note on how ${report.stage4.brandName} should position itself for maximal authenticity without appearing opportunistic. Keep it to 2 crisp sentences.`;
 
-          const aiResp = await ai.models.generateContent({
-            model: "gemini-3.7-flash",
-            contents: prompt,
-          });
-
-          if (aiResp.text) {
-            report.stage4.strongestReasoning += `\n\nExecutive Director Note: ${aiResp.text.trim()}`;
+          const aiText = await generateCreativeEnhancement(prompt);
+          if (aiText) {
+            report.stage4.strongestReasoning += `\n\nExecutive Director Note: ${aiText}`;
           }
-        } catch (err) {
-          console.warn("Gemini creative enhancement fallback:", err);
+        } catch {
+          // Graceful silent fallback to deterministic engine output
         }
       }
 
