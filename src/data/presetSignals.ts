@@ -34,13 +34,13 @@ export const PRESET_SIGNALS: PresetCase[] = [
         {
           title: 'Diwali & Wedding Festivity Season',
           country: 'India',
-          date: 'Nov 2026',
+          date: 'Nov 2027',
           description: 'Peak festive grooming, pre-wedding haldi celebrations, and heavy gift purchasing.'
         },
         {
           title: 'London Autumn Holistic Health Expo',
           country: 'United Kingdom',
-          date: 'Oct 2026',
+          date: 'Oct 2027',
           description: 'Major UK wellness summit spotlighting botanical bio-actives and functional superfoods.'
         }
       ]
@@ -69,13 +69,13 @@ export const PRESET_SIGNALS: PresetCase[] = [
         {
           title: 'National Grassroots Rugby Tournament',
           country: 'United Kingdom',
-          date: 'Sep 2026',
+          date: 'Sep 2027',
           description: 'Thousands of youth and amateur clubs playing in wet autumn conditions.'
         },
         {
           title: 'Circuito das Estações Autumn Mud Run',
           country: 'Brazil',
-          date: 'Oct 2026',
+          date: 'Oct 2027',
           description: 'Premier Brazilian amateur adventure race with 30,000+ runners traversing mud pits.'
         }
       ]
@@ -104,13 +104,13 @@ export const PRESET_SIGNALS: PresetCase[] = [
         {
           title: 'Primavera Sound & Iberian Summer Festival Circuit',
           country: 'Spain',
-          date: 'Jul 2026',
+          date: 'Jul 2027',
           description: 'Major multi-day outdoor festival under direct sun and high humidity.'
         },
         {
           title: 'India Premier Cricket League Finals',
           country: 'India',
-          date: 'May 2026',
+          date: 'May 2027',
           description: 'Stadium crowds cheering in peak summer afternoon temperatures.'
         }
       ]
@@ -160,7 +160,7 @@ export const PRESET_SIGNALS: PresetCase[] = [
         {
           title: 'National Fitness & Wellness Expo Mumbai',
           country: 'India',
-          date: 'Nov 2026',
+          date: 'Nov 2027',
           description: '100,000+ fitness enthusiasts and athletes gathering for functional training summits.'
         }
       ]
@@ -207,13 +207,13 @@ export const PRESET_SIGNALS: PresetCase[] = [
         {
           title: 'Jakarta Tropical Rainy Season Onset',
           country: 'Indonesia',
-          date: 'Oct 2026',
+          date: 'Oct 2027',
           description: 'Peak monsoon weather triggering nationwide scalp and hair wash frequency increases.'
         },
         {
           title: 'Mumbai Monsoon Festival Season',
           country: 'India',
-          date: 'Sep 2026',
+          date: 'Sep 2027',
           description: 'Heavy rain downpours and humid transit across Greater Mumbai.'
         }
       ]

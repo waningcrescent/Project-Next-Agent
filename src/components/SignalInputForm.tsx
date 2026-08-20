@@ -384,7 +384,7 @@ export const SignalInputForm: React.FC<SignalInputFormProps> = ({
                 />
                 <input
                   type="text"
-                  placeholder="Date (e.g. Nov 2026)"
+                  placeholder="Date (e.g. Nov 2027)"
                   value={evt.date}
                   onChange={(e) => handleEventChange(idx, 'date', e.target.value)}
                   className="sm:col-span-2 bg-white border border-slate-300 text-xs text-slate-800 font-medium rounded px-2.5 py-1.5 placeholder-slate-400 focus:outline-none focus:border-indigo-500"

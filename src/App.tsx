@@ -45,7 +45,8 @@ import {
   finalizeStage5Localization, 
   generateRawMarkdownReport,
   evaluateStage6,
-  evaluateStage7 
+  evaluateStage7,
+  rerunEvaluationWithSelectedBrand 
 } from './services/signalEngine';
 import { 
   CheckCircle2, 
@@ -128,6 +129,33 @@ export function App() {
     setCurrentReport(null);
     setActivePresetId('');
     setActiveStageTab(1);
+  };
+
+  const handleSelectBrandRoute = async (brandId: string) => {
+    if (!currentReport || !currentReport.stage2) return;
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('/api/confirm-brand-route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report: currentReport, brandId })
+      });
+
+      if (response.ok) {
+        const updatedReport: SignalReport = await response.json();
+        setCurrentReport(updatedReport);
+      } else {
+        const updatedReport = rerunEvaluationWithSelectedBrand(currentReport, brandId);
+        setCurrentReport(updatedReport);
+      }
+    } catch (err) {
+      console.warn('Using client rerun fallback:', err);
+      const updatedReport = rerunEvaluationWithSelectedBrand(currentReport, brandId);
+      setCurrentReport(updatedReport);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleFinalizeLocalization = async (answers: Record<string, string>) => {
@@ -370,6 +398,8 @@ export function App() {
               {activeStageTab === 2 && currentReport.stage2 && (
                 <Stage2View 
                   stage2={currentReport.stage2} 
+                  onSelectBrandRoute={handleSelectBrandRoute}
+                  isLoading={isLoading}
                 />
               )}
 
@@ -389,7 +419,10 @@ export function App() {
               {activeStageTab === 5 && currentReport.stage5 && (
                 <Stage5View 
                   stage5={currentReport.stage5} 
+                  brandName={currentReport.stage4?.brandName || currentReport.stage2?.pass2.winnerBrand.name}
+                  category={currentReport.stage2?.pass2.winnerBrand.category}
                   onFinalizeLocalization={handleFinalizeLocalization}
+                  onProceedToStage6={() => setActiveStageTab(6)}
                   isLoading={isLoading}
                 />
               )}
@@ -403,6 +436,7 @@ export function App() {
               {activeStageTab === 7 && currentReport.stage7 && (
                 <Stage7View 
                   stage7={currentReport.stage7} 
+                  report={currentReport}
                   onSignOff={handleSignOff}
                   isLoading={isLoading}
                 />

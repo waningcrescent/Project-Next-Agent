@@ -10,7 +10,8 @@ import {
   finalizeStage5Localization, 
   generateRawMarkdownReport,
   evaluateStage6,
-  evaluateStage7
+  evaluateStage7,
+  rerunEvaluationWithSelectedBrand
 } from "./src/services/signalEngine";
 import { SignalInput, SignalReport } from "./src/types";
 
@@ -143,6 +144,22 @@ Review this trend and provide 1 expert strategic advice note on how ${report.sta
     } catch (error: any) {
       console.error("Evaluation error:", error);
       res.status(500).json({ error: error.message || "Failed to evaluate signal" });
+    }
+  });
+
+  // API 4.5: Human Brand Director Confirm / Override Brand Route
+  app.post("/api/confirm-brand-route", (req, res) => {
+    try {
+      const { report, brandId } = req.body as { report: SignalReport; brandId: string };
+      if (!report || !report.stage2 || !brandId) {
+        return res.status(400).json({ error: "Missing required report or brandId" });
+      }
+
+      const updatedReport = rerunEvaluationWithSelectedBrand(report, brandId);
+      res.json(updatedReport);
+    } catch (error: any) {
+      console.error("Brand route confirmation error:", error);
+      res.status(500).json({ error: error.message || "Failed to confirm brand route" });
     }
   });
 

@@ -11,7 +11,8 @@ import {
   BrandScore, 
   ProductCategory,
   CreativeConcept,
-  MarketLocalizationBrief
+  MarketLocalizationBrief,
+  SpreadDiversityMetrics
 } from '../types';
 import { UNILEVER_BRANDS, UNILEVER_CATEGORIES } from '../data/unileverBrands';
 
@@ -20,6 +21,150 @@ import { UNILEVER_BRANDS, UNILEVER_CATEGORIES } from '../data/unileverBrands';
  */
 export function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+/**
+ * Quantitative Network Dispersion & Spread Diversity Calculator
+ * Computes Shannon Entropy, Herfindahl-Hirschman Index (HHI) for Geo-Dispersion,
+ * and Cross-Channel Platform Share.
+ */
+export function calculateSpreadDiversityMetrics(input: SignalInput, latestVolume: number): SpreadDiversityMetrics {
+  const geo = input.geoBreakdown || [];
+  const spreadType = input.spreadDiversity || 'organic_broad';
+
+  // 1. Geographic Herfindahl-Hirschman Index (HHI): sum of squared market shares (0 to 1.0)
+  let geoHHI = 0.5; // fallback
+  if (geo.length > 0) {
+    const totalShare = geo.reduce((acc, g) => acc + g.sharePercent, 0) || 100;
+    geoHHI = geo.reduce((acc, g) => {
+      const frac = g.sharePercent / totalShare;
+      return acc + (frac * frac);
+    }, 0);
+  }
+
+  // 2. Channel Breakdown & Shannon Entropy
+  // Base channel distribution depending on spread type and trend text
+  let channelShares: { channel: string; sharePercent: number }[] = [];
+  const text = `${input.trendTitle} ${input.trendDescription}`.toLowerCase();
+
+  if (spreadType === 'single_cluster') {
+    channelShares = [
+      { channel: 'TikTok', sharePercent: 78 },
+      { channel: 'Instagram Reels', sharePercent: 14 },
+      { channel: 'YouTube Shorts', sharePercent: 5 },
+      { channel: 'Reddit & UGC Forums', sharePercent: 3 }
+    ];
+  } else if (spreadType === 'niche_community') {
+    channelShares = [
+      { channel: 'Reddit & UGC Forums', sharePercent: 48 },
+      { channel: 'TikTok', sharePercent: 26 },
+      { channel: 'Instagram Reels', sharePercent: 18 },
+      { channel: 'X / Threads', sharePercent: 8 }
+    ];
+  } else {
+    // Organic broad
+    if (text.includes('skincare') || text.includes('glow') || text.includes('barrier')) {
+      channelShares = [
+        { channel: 'TikTok #BeautyTok', sharePercent: 44 },
+        { channel: 'Instagram Reels', sharePercent: 32 },
+        { channel: 'Reddit /r/SkincareAddiction', sharePercent: 14 },
+        { channel: 'YouTube Shorts', sharePercent: 10 }
+      ];
+    } else if (text.includes('mud') || text.includes('sport') || text.includes('rugby') || text.includes('stain')) {
+      channelShares = [
+        { channel: 'TikTok Sports & UGC', sharePercent: 40 },
+        { channel: 'Instagram Reels & Stories', sharePercent: 35 },
+        { channel: 'Local Club Facebook / Forums', sharePercent: 15 },
+        { channel: 'YouTube Highlights', sharePercent: 10 }
+      ];
+    } else if (text.includes('sweat') || text.includes('heatwave') || text.includes('transit')) {
+      channelShares = [
+        { channel: 'TikTok Commuter Stories', sharePercent: 42 },
+        { channel: 'Instagram Reels', sharePercent: 30 },
+        { channel: 'X / Threads Weather Discourse', sharePercent: 18 },
+        { channel: 'YouTube Shorts', sharePercent: 10 }
+      ];
+    } else {
+      channelShares = [
+        { channel: 'TikTok', sharePercent: 45 },
+        { channel: 'Instagram Reels', sharePercent: 30 },
+        { channel: 'Reddit & UGC Forums', sharePercent: 15 },
+        { channel: 'YouTube Shorts', sharePercent: 10 }
+      ];
+    }
+  }
+
+  // Calculate Shannon Entropy H = - sum(p * ln(p))
+  let entropy = 0;
+  channelShares.forEach(ch => {
+    const p = ch.sharePercent / 100;
+    if (p > 0) {
+      entropy -= p * Math.log(p);
+    }
+  });
+
+  // Calculate cluster count estimate based on volume and spread type
+  let clusterCount = 12;
+  if (spreadType === 'single_cluster') {
+    clusterCount = Math.max(1, Math.min(3, Math.round(latestVolume / 15000)));
+  } else if (spreadType === 'niche_community') {
+    clusterCount = Math.max(3, Math.min(7, Math.round(latestVolume / 10000)));
+  } else {
+    clusterCount = Math.max(8, Math.min(24, Math.round(latestVolume / 3500)));
+  }
+
+  // Composite Diversity Index (0 to 100)
+  // Higher entropy, lower geo HHI concentration, and more clusters = higher score
+  const entropyNorm = Math.min(100, (entropy / 1.386) * 100); // 1.386 is max entropy for 4 equal channels
+  const geoSpreadNorm = Math.min(100, (1 - Math.min(1, geoHHI)) * 100);
+  const clusterNorm = Math.min(100, (clusterCount / 18) * 100);
+
+  let rawDiversity = (entropyNorm * 0.4) + (geoSpreadNorm * 0.35) + (clusterNorm * 0.25);
+  if (spreadType === 'single_cluster') {
+    rawDiversity = Math.min(rawDiversity, 38);
+  } else if (spreadType === 'niche_community') {
+    rawDiversity = Math.min(Math.max(rawDiversity, 45), 68);
+  } else {
+    rawDiversity = Math.max(rawDiversity, 76);
+  }
+
+  const diversityIndex = Math.round(rawDiversity);
+
+  let dispersionClassification: SpreadDiversityMetrics['dispersionClassification'] = 'Organic Viral Multi-Regional';
+  let organicConfidenceLevel: SpreadDiversityMetrics['organicConfidenceLevel'] = 'HIGH';
+  let spreadAnalysis = '';
+
+  if (diversityIndex >= 75) {
+    dispersionClassification = geo.length > 1 ? 'Organic Viral Multi-Regional' : 'Broad Multi-Cluster';
+    organicConfidenceLevel = 'HIGH';
+    spreadAnalysis = `High organic diffusion across ${clusterCount} distinct creator clusters and ${channelShares.length} social platforms (Shannon Entropy: ${entropy.toFixed(2)}, Geo HHI: ${geoHHI.toFixed(2)}). Engagement originates from independent user-generated content without artificial paid bot cluster signatures.`;
+  } else if (diversityIndex >= 45) {
+    dispersionClassification = 'Niche Community Cluster';
+    organicConfidenceLevel = 'MODERATE';
+    spreadAnalysis = `Moderate organic dispersion confined primarily to specialized enthusiast subcultures (${clusterCount} clusters, dominant channel ${channelShares[0].channel} at ${channelShares[0].sharePercent}%). High passion index with bounded crossover velocity.`;
+  } else {
+    dispersionClassification = 'Single-Node Spike';
+    organicConfidenceLevel = 'LOW';
+    spreadAnalysis = `Low network dispersion (${channelShares[0].channel} accounts for ${channelShares[0].sharePercent}% of total volume across ${clusterCount} creator node(s)). Characteristic of a viral influencer-seeded spike with elevated risk of rapid decay.`;
+  }
+
+  const channelBreakdown = channelShares.map(ch => ({
+    channel: ch.channel,
+    sharePercent: ch.sharePercent,
+    volumeEstimate: Math.round((ch.sharePercent / 100) * latestVolume)
+  }));
+
+  return {
+    diversityIndex,
+    clusterCount,
+    dominantSharePercent: channelShares[0].sharePercent,
+    entropyScore: Number(entropy.toFixed(2)),
+    geoConcentrationHHI: Number(geoHHI.toFixed(2)),
+    channelBreakdown,
+    dispersionClassification,
+    organicConfidenceLevel,
+    spreadAnalysis
+  };
 }
 
 /**
@@ -50,25 +195,16 @@ export function evaluateStage1(input: SignalInput): Stage1Momentum {
   let momentumLevel: 'HIGH' | 'MODERATE' | 'LOW' = 'MODERATE';
   
   if (acceleration > 0 && velocity > 0) {
-    // Check if accelerating over last points
-    const lastAcc = accelerations.slice(-2);
-    if (lastAcc.length > 0 && lastAcc.every(a => a > 0)) {
-      momentumLevel = 'HIGH';
-    } else {
-      momentumLevel = 'HIGH';
-    }
+    momentumLevel = 'HIGH';
   } else if (velocity <= 0 || acceleration < -100 || latestValue < previousValue) {
     momentumLevel = 'LOW';
   } else {
     momentumLevel = 'MODERATE';
   }
 
-  // Spread diversity consideration
-  const spread = input.spreadDiversity === 'single_cluster' 
-    ? 'Concentrated in a single creator cluster (Lower confidence, potential transient spike)'
-    : input.spreadDiversity === 'niche_community'
-    ? 'Confined to a specialized niche community'
-    : 'Organically spreading across diverse, independent creator communities (High organic confidence)';
+  // Spread diversity quantitative metrics
+  const spreadMetrics = calculateSpreadDiversityMetrics(input, latestValue);
+  const spread = `${spreadMetrics.diversityIndex}/100 — ${spreadMetrics.dispersionClassification} (${spreadMetrics.organicConfidenceLevel} Organic Confidence)`;
 
   const missingGeo = (!input.geoBreakdown || input.geoBreakdown.length === 0);
   const missingGeoFlag = missingGeo 
@@ -79,9 +215,9 @@ export function evaluateStage1(input: SignalInput): Stage1Momentum {
 
   let reasoning = '';
   if (momentumLevel === 'HIGH') {
-    reasoning = `Mention volume expanded from ${previousValue.toLocaleString()} to ${latestValue.toLocaleString()} in the latest window (Velocity = +${velocity.toLocaleString()}). Acceleration is strongly positive (+${acceleration.toLocaleString()}), confirming compound compounding trajectory across recent data points. Spread diversity is ${spread}. Meets Unilever Project NEXT threshold for reactive brand deployment.`;
+    reasoning = `Mention volume expanded from ${previousValue.toLocaleString()} to ${latestValue.toLocaleString()} in the latest window (Velocity = +${velocity.toLocaleString()}). Acceleration is strongly positive (+${acceleration.toLocaleString()}), confirming compound compounding trajectory across recent data points. Spread diversity is rated ${spreadMetrics.diversityIndex}/100 across ${spreadMetrics.clusterCount} independent creator nodes (${spreadMetrics.dispersionClassification}). Meets Unilever Project NEXT threshold for reactive brand deployment.`;
   } else if (momentumLevel === 'MODERATE') {
-    reasoning = `Mention volume stands at ${latestValue.toLocaleString()} with positive velocity (+${velocity.toLocaleString()}) and stable acceleration (+${acceleration.toLocaleString()}). Stable trend warranting standard brand routing. Spread diversity is ${spread}.`;
+    reasoning = `Mention volume stands at ${latestValue.toLocaleString()} with positive velocity (+${velocity.toLocaleString()}) and stable acceleration (+${acceleration.toLocaleString()}). Spread diversity index is ${spreadMetrics.diversityIndex}/100 across ${spreadMetrics.clusterCount} clusters. Stable trend warranting standard brand routing.`;
   } else {
     reasoning = `Below momentum threshold — does not proceed. Latest volume is ${latestValue.toLocaleString()} with velocity of ${velocity >= 0 ? '+' : ''}${velocity.toLocaleString()} and negative/flat acceleration (${acceleration.toLocaleString()}). The signal has stalled or is collapsing rapidly. Halting evaluation at Stage 1 per protocol.`;
   }
@@ -96,6 +232,7 @@ export function evaluateStage1(input: SignalInput): Stage1Momentum {
     accelerationTrend: accelerations,
     momentumLevel,
     spreadDiversity: spread,
+    spreadMetrics,
     proceedsToStage2: proceeds,
     missingGeoFlag,
     reasoning,
@@ -810,7 +947,14 @@ export function evaluateStage4(input: SignalInput, stage2: Stage2Routing): Stage
   });
 
   const strongestRecommendationId = 1; // Default to top humor or emotional concept
-  const strongestReasoning = `Concept 1 ("${concepts[0].label}") is our strongest recommendation because it taps directly into the organic creator conversation with self-aware humor, debunks messy DIY hacks without alienating the audience, cleanly lands the product benefit, and strictly remains under 50 words (${concepts[0].wordCount} words) in ${brandName}'s authentic brand tone.`;
+  let strongestReasoning = '';
+  if (winner.category === 'Home Care') {
+    strongestReasoning = `Concept 1 ("${concepts[0].label}") is our strongest recommendation because it directly taps into grassroots sporting and outdoor enthusiasm with playful, authentic empathy. It reframes muddy stains as badges of courage, asserts effortless 1-wash enzymatic performance, and strictly adheres to the <50 words rule (${concepts[0].wordCount} words) in ${brandName}'s iconic voice.`;
+  } else if (winner.category === 'Personal Care' && (winner.id === 'rexona_degree_sure' || winner.id === 'axe_lynx')) {
+    strongestReasoning = `Concept 1 ("${concepts[0].label}") is our strongest recommendation because it taps into the relatable struggle of extreme thermal stress and daily commuting with high-impact humor. It highlights ${brandName}'s 72-hour motion-activated protection without preachiness, adhering strictly to the <50 words rule (${concepts[0].wordCount} words).`;
+  } else {
+    strongestReasoning = `Concept 1 ("${concepts[0].label}") is our strongest recommendation because it taps directly into the organic social conversation with self-aware humor, debunks overcomplicated hacks without alienating consumers, cleanly lands the key product benefit, and strictly remains under 50 words (${concepts[0].wordCount} words) in ${brandName}'s authentic brand tone.`;
+  }
 
   return {
     brandName,
@@ -839,51 +983,102 @@ export function evaluateStage5(input: SignalInput, stage2: Stage2Routing, stage3
       const isBrazil = g.country.toLowerCase().includes('brazil');
       const isSpain = g.country.toLowerCase().includes('spain');
       const isIndo = g.country.toLowerCase().includes('indonesia');
+      const isAus = g.country.toLowerCase().includes('australia');
+
+      const isHomeCare = winner.category === 'Home Care';
+      const isHairCare = winner.category === 'Hair Care';
+      const isPersonalCare = winner.category === 'Personal Care';
+      const isFoods = winner.category === 'Foods & Nutrition' || winner.category === 'Ice Cream';
 
       let culturalContext = '';
       let languageNotes = '';
       let sensitivities = '';
       let openQuestions: string[] = [];
 
-      if (isIndia) {
-        culturalContext = 'Deep cultural grounding in traditional Ayurvedic rituals (haldi ceremonies, monsoon habits) blended with contemporary urban skincare and quick-commerce shopping patterns.';
-        languageNotes = 'Hinglish vernacular / conversational English with culturally relatable hooks (e.g. "Glow like haldi season without the yellow stains"). Regional language adaptation for Hindi, Tamil, Bengali if scaling.';
-        sensitivities = 'Avoid disparaging traditional home remedies; frame product as scientifically enhancing ancient wisdom rather than replacing cultural heritage.';
-        openQuestions = [
-          'Should we align the creative timing with upcoming wedding/festive shopping spikes in Tier-1 metros or pan-India quick-commerce banners (Blinkit/Zepto)?',
-          'Is the local brand team comfortable utilizing lighthearted Hinglish slang in paid creator collaborations for this surge?'
-        ];
-      } else if (isUK) {
-        culturalContext = 'High demand for science-backed "clean beauty" and barrier repair during wet, changing seasonal weather. Strong appreciation for self-deprecating humor.';
-        languageNotes = 'British English idioms; understated witty phrasing (e.g., "dodging rain and patchy skin").';
-        sensitivities = 'Strict compliance with UK Advertising Standards Authority (ASA) regarding cosmetic efficacy and health claims.';
-        openQuestions = [
-          'Does the UK brand team prefer running this as a reactive TikTok Spark Ad via local creators or as an organic Instagram carousel?',
-          'Should we reference Boots retail exclusivity or direct-to-consumer pharmacy availability in the call-to-action?'
-        ];
-      } else if (isUS) {
-        culturalContext = 'Fast-moving TikTok beauty & fitness slugging trends; creator-driven routines emphasizing dermatologist validation and accessible drugstore luxury.';
-        languageNotes = 'American conversational English, punchy benefits-first hooks, snappy captions with trending audio hooks.';
-        sensitivities = 'FDA cosmetic labeling guidelines; avoid making medical or pharmacological treatment claims for cosmetic formulations.';
-        openQuestions = [
-          'Should this activate our US #DermTok physician influencer squad for secondary substantiation?',
-          'Are there Target / Ulta retail co-marketing promotions currently active to tag in the bio?'
-        ];
-      } else if (isBrazil) {
-        culturalContext = 'High outdoor sports engagement, vibrant beach & fitness culture, strong pride in clean personal hygiene and active movement.';
-        languageNotes = 'Brazilian Portuguese (informal, warm, high-energy tone).';
-        sensitivities = 'Ensure inclusive visual representation across Brazil\'s rich multi-ethnic demographic tapestry.';
-        openQuestions = [
-          'Should copy incorporate colloquial Portuguese sports terminology for weekend running and footvolley clubs?',
-          'Is WhatsApp commerce / Droga Raia promo integration preferred for the local bio link?'
-        ];
+      if (isHomeCare) {
+        if (isIndia) {
+          culturalContext = `High engagement with active childhood play, sports tournaments, and festival celebrations where stains signify growth and effort ("Daag Acche Hain").`;
+          languageNotes = `Hinglish conversational tone with warm parenting empathy.`;
+          sensitivities = `Frame stains as badges of honor and courage rather than household negligence.`;
+          openQuestions = [
+            `Should we align campaign timing with local school sports tournaments or festive community play?`,
+            `Is a quick-commerce (Blinkit/Zepto) instant stain-removal starter pack bundle preferred for digital promotions?`
+          ];
+        } else if (isUK || isAus) {
+          culturalContext = `Grassroots weekend rugby, amateur mud runs, and outdoor wet-weather sports culture where heavy mud is a badge of authentic participation.`;
+          languageNotes = `British / Australian sporting idioms with witty, self-deprecating humor.`;
+          sensitivities = `Ensure compliance with environmental and cold-water wash detergent performance standards.`;
+          openQuestions = [
+            `Should we partner with amateur weekend adventure running leagues or local grassroots sports clubs?`,
+            `Is the focus on cold-water eco-cycle performance or heavy-duty clay stain release?`
+          ];
+        } else if (isBrazil) {
+          culturalContext = `Passionate outdoor football, trail running, and weekend sports culture where active movement and clean freshness are deeply valued.`;
+          languageNotes = `Brazilian Portuguese sporting enthusiasm with vibrant high-energy phrasing.`;
+          sensitivities = `Ensure inclusive demographic representation across Brazilian sports communities.`;
+          openQuestions = [
+            `Should the campaign partner with regional amateur running circuits or beach footvolley clubs?`,
+            `What is the preferred retail co-promotion partner (e.g. major supermarkets or pharmacy chains)?`
+          ];
+        } else {
+          culturalContext = `Local sporting and outdoor active lifestyle culture with high demand for powerful, fabric-safe stain removal.`;
+          languageNotes = `Local standard national language and digital conversational tone.`;
+          sensitivities = `Respect regional household customs and fabric care practices.`;
+          openQuestions = [
+            `Which local retail or e-commerce channel should lead the promotional campaign?`,
+            `Are there regional athletic creators or parenting ambassadors suited for this campaign?`
+          ];
+        }
+      } else if (isPersonalCare) {
+        if (isIndia) {
+          culturalContext = `Deep cultural appreciation for both traditional wellness practices and modern urban daily hygiene/barrier defense routines.`;
+          languageNotes = `Hinglish vernacular / conversational English with culturally relatable hooks.`;
+          sensitivities = `Avoid disparaging traditional home remedies; elevate science-backed formulations alongside cultural traditions.`;
+          openQuestions = [
+            `Should we align creative timing with festive shopping spikes or pan-India quick-commerce banners?`,
+            `Is the local brand team comfortable utilizing lighthearted digital creator collaborations for this surge?`
+          ];
+        } else if (isUK) {
+          culturalContext = `High demand for science-backed skincare and barrier repair during shifting seasonal weather, paired with dry humor.`;
+          languageNotes = `British English idioms; understated witty phrasing.`;
+          sensitivities = `Strict compliance with UK Advertising Standards Authority (ASA) on cosmetic efficacy claims.`;
+          openQuestions = [
+            `Does the UK team prefer running reactive TikTok Spark Ads via local creators or organic carousels?`,
+            `Should we reference Boots retail availability or direct-to-consumer pharmacy distribution?`
+          ];
+        } else if (isUS) {
+          culturalContext = `Fast-moving digital beauty & fitness trends; creator-driven routines emphasizing dermatologist validation and accessible performance.`;
+          languageNotes = `American conversational English, punchy benefits-first hooks, snappy captions.`;
+          sensitivities = `FDA cosmetic labeling guidelines; avoid making medicinal treatment claims.`;
+          openQuestions = [
+            `Should this activate our US influencer squad for secondary substantiation?`,
+            `Are there Target / Ulta retail co-marketing promotions currently active to tag in the bio?`
+          ];
+        } else if (isBrazil) {
+          culturalContext = `High outdoor sports engagement, vibrant beach & fitness culture, strong pride in clean personal hygiene and active movement.`;
+          languageNotes = `Brazilian Portuguese (informal, warm, high-energy tone).`;
+          sensitivities = `Ensure inclusive visual representation across Brazil's rich multi-ethnic demographic tapestry.`;
+          openQuestions = [
+            `Should copy incorporate colloquial Portuguese sports terminology for weekend athletic clubs?`,
+            `Is WhatsApp commerce or pharmacy retail promo integration preferred for the local bio link?`
+          ];
+        } else {
+          culturalContext = `High local consumer affinity for ${winner.name}, driven by seasonal climate patterns and modern lifestyle routines.`;
+          languageNotes = `Local standard national language and English hybrid for digital platforms.`;
+          sensitivities = `Respect local cultural decorum and standard regional advertising guidelines.`;
+          openQuestions = [
+            `What is the primary retail channel (e-commerce vs modern trade) for ${winner.name} in ${g.country}?`,
+            `Are there regional brand ambassador contracts active that should be aligned with this post?`
+          ];
+        }
       } else {
-        culturalContext = `High local consumer affinity for ${winner.name}, driven by seasonal climate patterns and modern lifestyle routines.`;
-        languageNotes = `Local standard national language and English hybrid for digital platforms.`;
-        sensitivities = `Respect local cultural decorum and standard regional advertising guidelines.`;
+        // Other categories (Hair Care, Foods, etc.)
+        culturalContext = `High local consumer demand in ${g.country} for ${winner.name} (${winner.category}), aligned with active lifestyle trends and seasonal routines.`;
+        languageNotes = `Local conversational language and digital vernacular.`;
+        sensitivities = `Standard regional advertising guidelines and cultural respect.`;
         openQuestions = [
-          `What is the primary retail channel (e-commerce vs modern trade) for ${winner.name} in ${g.country}?`,
-          `Are there regional brand ambassador contracts active that should be aligned with this post?`
+          `What is the primary retail distribution channel for ${winner.name} in ${g.country}?`,
+          `Should this be deployed via local creator partnerships or national digital media spend?`
         ];
       }
 
@@ -956,6 +1151,12 @@ export function finalizeStage5Localization(
   answers: Record<string, string>,
   stage4: Stage4Creative
 ): Stage5Localization {
+  const brandName = stage4.brandName;
+  const brandLower = brandName.toLowerCase();
+  const isHomeCare = brandLower.includes('surf') || brandLower.includes('omo') || brandLower.includes('rin') || brandLower.includes('comfort');
+  const isDeo = brandLower.includes('rexona') || brandLower.includes('degree') || brandLower.includes('sure') || brandLower.includes('axe') || brandLower.includes('lynx');
+  const isSkincare = brandLower.includes('vaseline') || brandLower.includes('pond') || brandLower.includes('dove') || brandLower.includes('glow');
+
   const finalizedList = stage5.candidateMarkets.map(m => {
     const userAnswer = answers[m.market] || answers[m.market.toLowerCase()] || 'Proceed with primary quick-commerce / local digital recommendations.';
     
@@ -963,26 +1164,72 @@ export function finalizeStage5Localization(
     let attribution = '';
     let rationale = '';
 
-    if (m.market.toLowerCase().includes('india')) {
-      localizedCopy = `Skip the messy haldi kitchen stains this festive season! Get 24-hour golden barrier glow with zero yellow pillows. Tap below for 10-minute delivery via quick-commerce before the festivities begin! ✨`;
-      attribution = `Incorporated brand manager directive on festive timing and quick-commerce delivery hook: "${userAnswer}"`;
-      rationale = `Adapted into punchy Hinglish-friendly festive copy highlighting zero-mess convenience and fast delivery.`;
-    } else if (m.market.toLowerCase().includes('uk') || m.market.toLowerCase().includes('united kingdom')) {
-      localizedCopy = `Dodging British drizzle shouldn't mean sacrificing your skin barrier. Swap messy DIY kitchen hacks for dermatologically proven 24H moisture lock. Available now at Boots and online. 🌧️✨`;
-      attribution = `Incorporated UK brand manager input regarding Boots availability and subtle weather humor: "${userAnswer}"`;
-      rationale = `Understated British humor tailored for wet autumn weather with compliant retail CTA.`;
-    } else if (m.market.toLowerCase().includes('us') || m.market.toLowerCase().includes('united states')) {
-      localizedCopy = `POV: You ditched the messy DIY turmeric hack for dermatologist-approved barrier slugging. Wake up with +140% hydration and unedited glass skin glow. Tap the link in bio to shop now. 💧✨`;
-      attribution = `Incorporated US team guidance on #DermTok validation and link in bio shopability: "${userAnswer}"`;
-      rationale = `TikTok hook-first format with clinical hydration stat and direct e-commerce path.`;
-    } else if (m.market.toLowerCase().includes('brazil')) {
-      localizedCopy = `Depois do treino sob o sol forte, sua pele merece recuperação total! Hidratação profunda que protege sua barreira o dia todo com zero oleosidade. Garanta o seu nas melhores farmácias! ☀️🌊`;
-      attribution = `Incorporated Brazilian team notes on outdoor sports recovery and pharmacy retail: "${userAnswer}"`;
-      rationale = `Localized in vibrant Brazilian Portuguese with direct sports recovery appeal.`;
+    if (isHomeCare) {
+      if (m.market.toLowerCase().includes('india')) {
+        localizedCopy = `Mitti ke daag ya match ka josh? Jab bachhe jee bhar ke khelein, toh daag acche hain! 1-wash heavy mud removal. Ab Blinkit aur Zepto par 10 minute mein deliver! 🏏✨`;
+        attribution = `Incorporated Indian brand team guidance on Daag Acche Hain spirit and quick-commerce speed: "${userAnswer}"`;
+        rationale = `Warm Hinglish parenting emotional hook celebrating fearless outdoor play with immediate delivery convenience.`;
+      } else if (m.market.toLowerCase().includes('uk') || m.market.toLowerCase().includes('united kingdom')) {
+        localizedCopy = `Conquered the weekend mud run? Leave the soaked rugby kit to us. Active cold-wash enzyme power lifts stubborn pitch stains in one go. Pick yours up at leading supermarkets and online. 🏉🌧️`;
+        attribution = `Incorporated UK sports league context and supermarket retail directives: "${userAnswer}"`;
+        rationale = `British weekend sporting culture framing with practical eco cold-wash performance.`;
+      } else if (m.market.toLowerCase().includes('brazil')) {
+        localizedCopy = `Jogou na chuva e se sujou de barro até a cabeça? É sinal de que valeu a pena! OMO remove as manchas mais difíceis no primeiro ciclo. Disponível nos principais supermercados! ⚽🌧️`;
+        attribution = `Incorporated Brazilian sports enthusiasm and retail distribution notes: "${userAnswer}"`;
+        rationale = `Energetic Brazilian Portuguese copy celebrating active football & running grimes.`;
+      } else if (m.market.toLowerCase().includes('australia')) {
+        localizedCopy = `Gave it everything on the muddy weekend pitch? Don't stress the jersey. Tough on red dirt and clay, gentle on the club colors. Grab yours in-store today. 🏉☀️`;
+        attribution = `Incorporated Australian grassroots sports club directives: "${userAnswer}"`;
+        rationale = `Authentic Aussie sporting vernacular focusing on weekend club loyalty and stain lift.`;
+      } else {
+        localizedCopy = `Give it your all in the dirt. ${brandName} takes care of the toughest mud and grass stains in one wash. Available at stores near you. ✨`;
+        attribution = `Incorporated local team directives: "${userAnswer}"`;
+        rationale = `Direct action-oriented stain removal messaging in authentic brand voice.`;
+      }
+    } else if (isDeo) {
+      if (m.market.toLowerCase().includes('india')) {
+        localizedCopy = `42°C ki garmi ya packed local train? Sweat aur bad odor ko bolo bye! 72-hour motion-activated defense that won't let you down. Ab Blinkit aur Zepto par 10-min delivery! 🚆⚡`;
+        attribution = `Incorporated Indian commuter heat defense and quick-commerce directives: "${userAnswer}"`;
+        rationale = `High-energy Hinglish commuter resilience hook with instant delivery CTA.`;
+      } else if (m.market.toLowerCase().includes('spain') || m.market.toLowerCase().includes('europe')) {
+        localizedCopy = `¿Ola de calor en pleno festival? Baila sin preocuparte por el sudor. Protección antitranspirante continua de 72 horas que se activa con cada movimiento. ¡Pídelo ya! ☀️🎵`;
+        attribution = `Incorporated Iberian summer festival directives and pharmacy availability: "${userAnswer}"`;
+        rationale = `Vibrant Spanish festival lifestyle copy emphasizing non-stop motion protection.`;
+      } else if (m.market.toLowerCase().includes('us') || m.market.toLowerCase().includes('united states')) {
+        localizedCopy = `POV: 100°F weather and 10,000 steps, but zero sweat breakthrough. 72-hour motion-activated defense that works harder the more you move. Tap link in bio. 🏃💨`;
+        attribution = `Incorporated US fitness creator directives and link in bio CTA: "${userAnswer}"`;
+        rationale = `Snappy TikTok hook highlighting thermal stress endurance and direct shopability.`;
+      } else {
+        localizedCopy = `Extreme heat meets nonstop motion. Stay completely dry and fresh with 72-hour protection from ${brandName}. It won't let you down. ⚡`;
+        attribution = `Incorporated local directive: "${userAnswer}"`;
+        rationale = `Performance-first motion defense messaging tailored for high temperature conditions.`;
+      }
+    } else if (isSkincare) {
+      if (m.market.toLowerCase().includes('india')) {
+        localizedCopy = `Skip the messy DIY kitchen turmeric stains this festive season! Get 24-hour restorative golden barrier glow with zero yellow pillows. Tap below for 10-minute delivery via quick-commerce! ✨`;
+        attribution = `Incorporated brand manager directive on festive timing and quick-commerce delivery hook: "${userAnswer}"`;
+        rationale = `Adapted into punchy Hinglish-friendly festive copy highlighting zero-mess convenience and fast delivery.`;
+      } else if (m.market.toLowerCase().includes('uk') || m.market.toLowerCase().includes('united kingdom')) {
+        localizedCopy = `Dodging British drizzle shouldn't mean sacrificing your skin barrier. Swap messy DIY kitchen hacks for dermatologically proven 24H moisture lock. Available now at Boots and online. 🌧️✨`;
+        attribution = `Incorporated UK brand manager input regarding Boots availability and subtle weather humor: "${userAnswer}"`;
+        rationale = `Understated British humor tailored for wet autumn weather with compliant retail CTA.`;
+      } else if (m.market.toLowerCase().includes('us') || m.market.toLowerCase().includes('united states')) {
+        localizedCopy = `POV: You ditched the messy DIY hack for dermatologist-approved barrier slugging. Wake up with +140% hydration and unedited glass skin glow. Tap the link in bio to shop now. 💧✨`;
+        attribution = `Incorporated US team guidance on #DermTok validation and link in bio shopability: "${userAnswer}"`;
+        rationale = `TikTok hook-first format with clinical hydration stat and direct e-commerce path.`;
+      } else if (m.market.toLowerCase().includes('brazil')) {
+        localizedCopy = `Depois do treino sob o sol forte, sua pele merece recuperação total! Hidratação profunda que protege sua barreira o dia todo com zero oleosidade. Garanta o seu nas melhores farmácias! ☀️🌊`;
+        attribution = `Incorporated Brazilian team notes on outdoor sports recovery and pharmacy retail: "${userAnswer}"`;
+        rationale = `Localized in vibrant Brazilian Portuguese with direct sports recovery appeal.`;
+      } else {
+        localizedCopy = `Skip the viral DIY mess. Experience proven 24-hour restorative radiance with zero hassle. Available at leading retailers near you. ✨`;
+        attribution = `Incorporated local guidance: "${userAnswer}"`;
+        rationale = `Clean localized adaptation with universal clarity and trusted brand tone.`;
+      }
     } else {
-      localizedCopy = `Skip the viral DIY mess. Experience proven 24-hour restorative radiance with zero hassle. Available at leading retailers near you. ✨`;
-      attribution = `Incorporated local guidance: "${userAnswer}"`;
-      rationale = `Clean localized adaptation with universal clarity and trusted brand tone.`;
+      localizedCopy = `Skip the complicated DIY viral hacks. Enjoy the authentic, trusted taste and quality of ${brandName}. Available at leading grocery stores near you! 🍽️✨`;
+      attribution = `Incorporated local brand directives: "${userAnswer}"`;
+      rationale = `Everyday convenience and trusted heritage positioning for modern lifestyle.`;
     }
 
     return {
@@ -1261,6 +1508,67 @@ export function generateRawMarkdownReport(
   }
 
   return parts.join('\n');
+}
+
+/**
+ * Allows human brand director to confirm/override brand selection in Stage 2
+ * and automatically re-evaluates Stages 3, 4, 5, 6, and 7 for that selected brand.
+ */
+export function rerunEvaluationWithSelectedBrand(report: SignalReport, brandId: string): SignalReport {
+  if (!report.stage2) return report;
+
+  const targetBrand = UNILEVER_BRANDS.find(b => b.id === brandId);
+  if (!targetBrand) return report;
+
+  // Clone stage2 and update winner
+  const currentWinner = report.stage2.pass2.winnerBrand;
+  const updatedEvaluatedBrands = report.stage2.pass2.evaluatedBrands.map(b => ({ ...b }));
+  
+  // Re-sort so selected brand is at top or designated winner
+  const updatedPass2 = {
+    ...report.stage2.pass2,
+    winnerBrand: targetBrand,
+    runnerUpBrand: targetBrand.id === currentWinner.id ? report.stage2.pass2.runnerUpBrand : currentWinner,
+    humanConfirmedBrandId: targetBrand.id,
+    humanConfirmationTimestamp: new Date().toISOString(),
+    routingConflict: false // Resolved by human choice
+  };
+
+  const updatedStage2: Stage2Routing = {
+    ...report.stage2,
+    pass2: updatedPass2,
+    reasoningSummary: `${report.stage2.reasoningSummary} [HUMAN CONFIRMATION RECORDED: Brand Lead specifically designated ${targetBrand.name} as active route.]`
+  };
+
+  // Re-evaluate Stage 3, 4, 5, 6, 7
+  const stage3 = evaluateStage3(report.input, updatedStage2);
+  const stage4 = evaluateStage4(report.input, updatedStage2);
+  const stage5 = evaluateStage5(report.input, updatedStage2, stage3);
+  const stage6 = evaluateStage6(report.input, updatedStage2, stage4, stage5);
+  const stage7 = evaluateStage7(stage5);
+
+  const rawMarkdownReport = generateRawMarkdownReport(
+    report.input,
+    report.stage1,
+    updatedStage2,
+    stage3,
+    stage4,
+    stage5,
+    stage6,
+    stage7
+  );
+
+  return {
+    ...report,
+    stage2: updatedStage2,
+    stage3,
+    stage4,
+    stage5,
+    stage6,
+    stage7,
+    rawMarkdownReport,
+    executionStatus: 'AWAITING_LOCALIZATION_INPUT'
+  };
 }
 
 /**

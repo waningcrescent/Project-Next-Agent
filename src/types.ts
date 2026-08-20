@@ -51,6 +51,18 @@ export interface SignalInput {
 
 export type MomentumLevel = 'HIGH' | 'MODERATE' | 'LOW';
 
+export interface SpreadDiversityMetrics {
+  diversityIndex: number; // 0 - 100
+  clusterCount: number;
+  dominantSharePercent: number;
+  entropyScore: number; // Shannon Entropy 0 - 3.0
+  geoConcentrationHHI: number; // Herfindahl-Hirschman Index 0 - 1.0
+  channelBreakdown: { channel: string; sharePercent: number; volumeEstimate: number }[];
+  dispersionClassification: 'Broad Multi-Cluster' | 'Niche Community Cluster' | 'Single-Node Spike' | 'Organic Viral Multi-Regional';
+  organicConfidenceLevel: 'HIGH' | 'MODERATE' | 'LOW';
+  spreadAnalysis: string;
+}
+
 export interface Stage1Momentum {
   timeSeries: number[];
   latestValue: number;
@@ -61,6 +73,7 @@ export interface Stage1Momentum {
   accelerationTrend: number[];
   momentumLevel: MomentumLevel;
   spreadDiversity: string;
+  spreadMetrics?: SpreadDiversityMetrics;
   proceedsToStage2: boolean;
   missingGeoFlag?: string;
   reasoning: string;
@@ -92,6 +105,8 @@ export interface Stage2Routing {
     runnerUpBrand?: BrandReference;
     routingConflict: boolean;
     routingConflictNote?: string;
+    humanConfirmedBrandId?: string;
+    humanConfirmationTimestamp?: string;
     missingGeoFlag?: string;
   };
   reasoningSummary: string;
