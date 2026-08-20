@@ -46,7 +46,8 @@ import {
   generateRawMarkdownReport,
   evaluateStage6,
   evaluateStage7,
-  rerunEvaluationWithSelectedBrand 
+  rerunEvaluationWithSelectedBrand,
+  rerunEvaluationWithSelectedConcept
 } from './services/signalEngine';
 import { 
   CheckCircle2, 
@@ -152,6 +153,33 @@ export function App() {
     } catch (err) {
       console.warn('Using client rerun fallback:', err);
       const updatedReport = rerunEvaluationWithSelectedBrand(currentReport, brandId);
+      setCurrentReport(updatedReport);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectConceptRoute = async (conceptId: number, customNotes?: string) => {
+    if (!currentReport || !currentReport.stage4) return;
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('/api/select-concept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report: currentReport, conceptId, notes: customNotes })
+      });
+
+      if (response.ok) {
+        const updatedReport: SignalReport = await response.json();
+        setCurrentReport(updatedReport);
+      } else {
+        const updatedReport = rerunEvaluationWithSelectedConcept(currentReport, conceptId, customNotes);
+        setCurrentReport(updatedReport);
+      }
+    } catch (err) {
+      console.warn('Using client concept rerun fallback:', err);
+      const updatedReport = rerunEvaluationWithSelectedConcept(currentReport, conceptId, customNotes);
       setCurrentReport(updatedReport);
     } finally {
       setIsLoading(false);
@@ -413,6 +441,8 @@ export function App() {
               {activeStageTab === 4 && currentReport.stage4 && (
                 <Stage4View 
                   stage4={currentReport.stage4} 
+                  onSelectTopPick={handleSelectConceptRoute}
+                  isLoading={isLoading}
                 />
               )}
 

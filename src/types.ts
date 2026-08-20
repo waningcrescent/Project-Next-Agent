@@ -149,6 +149,10 @@ export interface Stage4Creative {
   concepts: CreativeConcept[];
   strongestRecommendationId: number;
   strongestReasoning: string;
+  humanSelectedConceptId?: number;
+  isHumanOverridden?: boolean;
+  humanSelectionTimestamp?: string;
+  humanNotes?: string;
 }
 
 export interface MarketLocalizationBrief {

@@ -11,7 +11,8 @@ import {
   generateRawMarkdownReport,
   evaluateStage6,
   evaluateStage7,
-  rerunEvaluationWithSelectedBrand
+  rerunEvaluationWithSelectedBrand,
+  rerunEvaluationWithSelectedConcept
 } from "./src/services/signalEngine";
 import { SignalInput, SignalReport } from "./src/types";
 
@@ -160,6 +161,22 @@ Review this trend and provide 1 expert strategic advice note on how ${report.sta
     } catch (error: any) {
       console.error("Brand route confirmation error:", error);
       res.status(500).json({ error: error.message || "Failed to confirm brand route" });
+    }
+  });
+
+  // API 4.8: Human Creative Director Confirm / Override Top Concept
+  app.post("/api/select-concept", (req, res) => {
+    try {
+      const { report, conceptId, notes } = req.body as { report: SignalReport; conceptId: number; notes?: string };
+      if (!report || !report.stage4 || typeof conceptId !== 'number') {
+        return res.status(400).json({ error: "Missing required report or conceptId" });
+      }
+
+      const updatedReport = rerunEvaluationWithSelectedConcept(report, conceptId, notes);
+      res.json(updatedReport);
+    } catch (error: any) {
+      console.error("Concept selection error:", error);
+      res.status(500).json({ error: error.message || "Failed to select concept" });
     }
   });
 

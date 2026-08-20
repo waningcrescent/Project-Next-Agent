@@ -1572,6 +1572,78 @@ export function rerunEvaluationWithSelectedBrand(report: SignalReport, brandId: 
 }
 
 /**
+ * Allows human Creative Director to select or override the top creative concept in Stage 4
+ * and propagates this designated hero concept downstream into Stage 5, Stage 6, and Stage 7.
+ */
+export function rerunEvaluationWithSelectedConcept(
+  report: SignalReport, 
+  conceptId: number, 
+  customNotes?: string
+): SignalReport {
+  if (!report.stage4) return report;
+
+  const chosenConcept = report.stage4.concepts.find(c => c.id === conceptId);
+  if (!chosenConcept) return report;
+
+  const isOverride = conceptId !== 1;
+  const humanReasoning = isOverride
+    ? `Creative Director Selection: Concept ${conceptId} ("${chosenConcept.label}") designated as the lead campaign hero. Archetype: ${chosenConcept.type}. ${customNotes || 'Chosen by creative leadership for maximum social disruption and consumer connection.'}`
+    : `Creative Director Confirmed: Concept ${conceptId} ("${chosenConcept.label}") approved as the lead campaign hero (${chosenConcept.wordCount} words, ≤50 limit).`;
+
+  const updatedStage4: Stage4Creative = {
+    ...report.stage4,
+    strongestRecommendationId: conceptId,
+    strongestReasoning: humanReasoning,
+    humanSelectedConceptId: conceptId,
+    isHumanOverridden: isOverride,
+    humanSelectionTimestamp: new Date().toISOString(),
+    humanNotes: customNotes
+  };
+
+  // If stage5 already has localized copies, update localized copies to reflect new concept ID & re-generate
+  let updatedStage5 = report.stage5;
+  if (updatedStage5) {
+    if (updatedStage5.humanCheckpointStatus === 'HUMAN_INPUT_PROVIDED' && updatedStage5.humanAnswersProvided) {
+      updatedStage5 = finalizeStage5Localization(updatedStage5, updatedStage5.humanAnswersProvided, updatedStage4);
+    } else if (updatedStage5.finalizedLocalizedCopies) {
+      updatedStage5 = {
+        ...updatedStage5,
+        finalizedLocalizedCopies: updatedStage5.finalizedLocalizedCopies.map(loc => ({
+          ...loc,
+          conceptIdRef: conceptId
+        }))
+      };
+    }
+  }
+
+  const updatedStage6 = report.stage2 && updatedStage5 
+    ? evaluateStage6(report.input, report.stage2, updatedStage4, updatedStage5)
+    : report.stage6;
+
+  const updatedStage7 = updatedStage5 ? evaluateStage7(updatedStage5) : report.stage7;
+
+  const rawMarkdownReport = generateRawMarkdownReport(
+    report.input,
+    report.stage1,
+    report.stage2,
+    report.stage3,
+    updatedStage4,
+    updatedStage5,
+    updatedStage6,
+    updatedStage7
+  );
+
+  return {
+    ...report,
+    stage4: updatedStage4,
+    stage5: updatedStage5,
+    stage6: updatedStage6,
+    stage7: updatedStage7,
+    rawMarkdownReport
+  };
+}
+
+/**
  * Master evaluation pipeline orchestrating all 7 stages
  */
 export function runSignalEvaluation(input: SignalInput): SignalReport {
