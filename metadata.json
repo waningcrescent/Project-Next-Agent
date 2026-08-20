@@ -1,0 +1,6 @@
+{
+  "name": "Unilever Signal-to-Shelf Agent",
+  "description": "Project NEXT 7-stage autonomous evaluation system for Unilever's brand ecosystem: momentum scoring, category & geo-weighted routing, creative generation, human-in-the-loop localization, brand safety audits, and approval gating.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
